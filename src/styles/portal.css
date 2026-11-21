@@ -2971,7 +2971,7 @@ html.call-active .support-whatsapp { display: none; }
   .call-experience.whiteboard-mode .stable-media-grid .participant-meta { font-size: 10px; padding: 4px 6px; max-width: calc(100% - 12px); }
 }
 
-.call-experience .whiteboard-tools .whiteboard-student-pen-toggle {
+.call-experience :is(.whiteboard-tools,.document-drawing-controls) .whiteboard-student-pen-toggle {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
@@ -2993,6 +2993,9 @@ html.call-active .support-whatsapp { display: none; }
 .whiteboard-student-pen-toggle[aria-checked="true"] .student-pen-switch { background: #f5cf49; }
 .whiteboard-student-pen-toggle[aria-checked="true"] .student-pen-switch::after { transform: translateX(12px); background: #252232; }
 .whiteboard-pen-status { grid-column: 1 / -1; padding: 5px; color: #f6d98b; font-size: 11px; line-height: 1.5; }
+.call-experience .document-drawing-controls .whiteboard-student-pen-toggle { width: auto; flex: 0 0 auto; min-height: 32px; padding: 5px 8px; }
+.call-experience:is(.whiteboard-mode,.document-mode,.youtube-mode) .stable-media-grid .participant-meta,
+.call-experience:is(.whiteboard-mode,.document-mode,.youtube-mode) .stable-media-grid .camera-placeholder strong { display: none; }
 .group-call-page { min-height: 100dvh; background: #111218; color: #f5f4fa; }
 .group-call-page.in-call { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
 .group-call-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; border-bottom: 1px solid #ffffff19; flex: 0 0 auto; }

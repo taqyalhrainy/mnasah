@@ -133,7 +133,7 @@ export function createGroupCalls({ io, database, connect, videoIce, attachmentSt
         }
         if (!member.host && hostKinds.has(operation.kind)) return ack?.({ accepted: false });
         if (ready.seen.has(operation.relayId)) return ack?.({ accepted: true });
-        if (!member.host && !state.studentPenEnabled && ['stroke-start', 'stroke-points', 'stroke'].includes(operation.kind)) return ack?.({ accepted: false });
+        if (!member.host && !state.studentPenEnabled && ['stroke-start', 'stroke-points', 'stroke', 'document-annotations'].includes(operation.kind)) return ack?.({ accepted: false });
         const own = value => typeof value === 'string' && value.includes(`-student-${member.id}-`);
         if (!member.host && operation.kind === 'erase' && (!Array.isArray(operation.ids) || !operation.ids.every(own))) return ack?.({ accepted: false });
         const op = { ...operation, relaySource: `group:${member.id}` };

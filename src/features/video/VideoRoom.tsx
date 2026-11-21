@@ -1172,7 +1172,11 @@ export function VideoRoom({ assignedRole: role, assignedRoom: roomId, authorize,
       activeStrokeFrameRef.current = null;
       setActiveStroke(null);
       setWhiteboardTool(tool => tool === 'draw' ? 'pan' : tool);
-    } else if (!wasEnabled) setWhiteboardTool('draw');
+      documentDrawingRef.current = null;
+      if (documentBroadcastFrameRef.current !== null) cancelAnimationFrame(documentBroadcastFrameRef.current);
+      documentBroadcastFrameRef.current = null;
+      setDocumentTool(tool => tool === 'pen' || tool === 'highlight' ? 'pan' : tool);
+    } else if (!wasEnabled) { setWhiteboardTool('draw'); setDocumentTool('pen'); }
   }
 
   const toggleStudentPen = () => {
@@ -1180,12 +1184,12 @@ export function VideoRoom({ assignedRole: role, assignedRoom: roomId, authorize,
     const enabled = !studentPenEnabledRef.current;
     applyStudentPenPermission(enabled);
     sendWhiteboard({ kind: 'board-permissions', studentPenEnabled: enabled });
-    sendWhiteboard({ kind: 'sync', strokes: whiteboardStrokesRef.current, items: whiteboardItemsRef.current });
+    sendWhiteboard({ kind: 'sync', strokes: whiteboardStrokesRef.current, items: whiteboardItemsRef.current, annotations: documentAnnotationsRef.current });
   };
 
   const handleWhiteboardMessage = (message: unknown) => {
     if (!isWhiteboardMessage(message)) return;
-    if (!groupSession && role === 'teacher' && !studentPenEnabledRef.current && ['stroke-start', 'stroke-points', 'stroke', 'clear'].includes(message.kind)) return;
+    if (!groupSession && role === 'teacher' && !studentPenEnabledRef.current && ['stroke-start', 'stroke-points', 'stroke', 'clear', 'document-annotations'].includes(message.kind)) return;
     const metadata = message as WhiteboardMessage & { relayId?: string; relaySource?: string; relayOrder?: number };
     const relayId = metadata.relayId;
     if (relayId) {
@@ -1276,7 +1280,7 @@ export function VideoRoom({ assignedRole: role, assignedRoom: roomId, authorize,
       if (message.mode) { setStageMode(message.mode); setFocusedParticipant(null); }
       if (message.document !== undefined) { sharedDocumentRef.current = message.document; setSharedDocument(message.document); }
       if (message.documentView) applyRemoteDocumentView(message.documentView);
-      if (message.annotations) {
+      if (message.annotations && (groupSession || role !== 'teacher' || studentPenEnabledRef.current)) {
         setDocumentAnnotations(message.annotations);
         documentAnnotationsRef.current = message.annotations;
       }
@@ -1322,7 +1326,7 @@ export function VideoRoom({ assignedRole: role, assignedRoom: roomId, authorize,
   };
 
   const sendWhiteboard = (message: WhiteboardMessage) => {
-    if (role === 'student' && !studentPenEnabledRef.current && ['stroke-start', 'stroke-points', 'stroke'].includes(message.kind)) return;
+    if (role === 'student' && !studentPenEnabledRef.current && ['stroke-start', 'stroke-points', 'stroke', 'document-annotations'].includes(message.kind)) return;
     const wire = { ...(message.kind === 'sync' ? { ...message, ...(youtubeRef.current ? { youtube: youtubeRef.current } : {}), ...(role === 'teacher' ? { documentView: sharedDocumentView() || undefined, studentPenEnabled: studentPenEnabledRef.current } : {}) } : message), relayId: crypto.randomUUID(), relaySource: classroomSourceRef.current, relayOrder: ++classroomOrderRef.current };
     // Queued edits must reach the teacher before requesting its next snapshot.
     if (message.kind !== 'sync-request' || !classroomRelayRef.current?.available) connectionRef.current?.sendWhiteboard(wire);
@@ -2162,6 +2166,8 @@ export function VideoRoom({ assignedRole: role, assignedRoom: roomId, authorize,
     );
   };
 
+  const renderStudentPenControl = () => role === 'teacher' ? <button type="button" role="switch" aria-checked={studentPenEnabled} aria-label={t('السماح للطالب باستخدام القلم')} className="whiteboard-student-pen-toggle" onClick={toggleStudentPen}><Pencil size={16} /><span>{t(groupSession ? 'قلم المشاركين' : 'قلم الطالب')}</span><span className="student-pen-switch" aria-hidden="true" /></button> : !studentPenEnabled && <span className="whiteboard-pen-status" role="status">{t('أوقف المعلم قلم الطالب')}</span>;
+
   const renderWhiteboardTools = () => (
       <div className="whiteboard-tools" aria-label={t('أدوات اللوح')}>
         <span className="whiteboard-tool-heading">{t('أدوات اللوح')}</span>
@@ -2181,7 +2187,7 @@ export function VideoRoom({ assignedRole: role, assignedRoom: roomId, authorize,
         {selectedWhiteboardItem && <button className="whiteboard-delete-item" type="button" onClick={() => deleteWhiteboardItem(selectedWhiteboardItem)} title={t('حذف العنصر')} aria-label={t('حذف العنصر')}><Trash2 size={17} /></button>}
         <button className="tool-mode" type="button" disabled={boardExporting} onClick={() => void downloadWhiteboard()} title={t('تنزيل اللوح')} aria-label={t('تنزيل اللوح')}>{boardExporting ? <RefreshCw size={17} /> : <Download size={17} />}</button>
         {role === 'teacher' && <button className="whiteboard-clear" type="button" onClick={clearWhiteboard} title={t("مسح اللوح")}><Trash2 size={17} /></button>}
-        {role === 'teacher' ? <button type="button" role="switch" aria-checked={studentPenEnabled} aria-label={t('السماح للطالب باستخدام القلم')} className="whiteboard-student-pen-toggle" onClick={toggleStudentPen}><Pencil size={16} /><span>{t(groupSession ? 'قلم المشاركين' : 'قلم الطالب')}</span><span className="student-pen-switch" aria-hidden="true" /></button> : !studentPenEnabled && <span className="whiteboard-pen-status" role="status">{t('أوقف المعلم قلم الطالب')}</span>}
+        {renderStudentPenControl()}
       </div>
   );
 
@@ -2208,6 +2214,7 @@ export function VideoRoom({ assignedRole: role, assignedRoom: roomId, authorize,
   );
 
   const publishDocumentAnnotations = (annotations: DocumentAnnotation[], immediate = false) => {
+    if (role === 'student' && !studentPenEnabledRef.current) return;
     documentAnnotationsRef.current = annotations;
     setDocumentAnnotations(annotations);
     if (documentBroadcastFrameRef.current !== null) cancelAnimationFrame(documentBroadcastFrameRef.current);
@@ -2234,12 +2241,13 @@ export function VideoRoom({ assignedRole: role, assignedRoom: roomId, authorize,
     <div className="document-drawing-controls">
       <button type="button" className={documentTool === 'pan' ? 'active' : ''} aria-pressed={documentTool === 'pan'} onClick={() => setDocumentTool('pan')} title={t('تحريك الصفحة')}><Hand size={17} /></button>
       <button type="button" className={documentTool === 'pointer' ? 'active' : ''} aria-pressed={documentTool === 'pointer'} onClick={() => { documentDrawingRef.current = null; setDocumentTool('pointer'); }} title={t('المؤشر الأحمر')}><MousePointer2 size={17} /></button>
-      <button type="button" className={documentTool === 'pen' ? 'active' : ''} aria-pressed={documentTool === 'pen'} onClick={() => setDocumentTool('pen')} title={t('قلم')}><Pencil size={17} /></button>
-      <button type="button" className={documentTool === 'highlight' ? 'active' : ''} aria-pressed={documentTool === 'highlight'} onClick={() => setDocumentTool('highlight')} title={t('هايلايتر')}><Highlighter size={17} /></button>
+      <button type="button" disabled={!canUseWhiteboardPen} className={documentTool === 'pen' ? 'active' : ''} aria-pressed={documentTool === 'pen'} onClick={() => setDocumentTool('pen')} title={t('قلم')}><Pencil size={17} /></button>
+      <button type="button" disabled={!canUseWhiteboardPen} className={documentTool === 'highlight' ? 'active' : ''} aria-pressed={documentTool === 'highlight'} onClick={() => setDocumentTool('highlight')} title={t('هايلايتر')}><Highlighter size={17} /></button>
       <label title={t('لون الأداة')}><span style={{ background: documentColor }} /><input aria-label={t('لون الأداة')} type="color" value={documentColor} onChange={event => setDocumentColor(event.target.value)} /></label>
-      <button type="button" onClick={undoDocumentAnnotation} title={t('تراجع')}><Undo2 size={17} /></button>
+      <button type="button" disabled={!canUseWhiteboardPen} onClick={undoDocumentAnnotation} title={t('تراجع')}><Undo2 size={17} /></button>
       <button type="button" onClick={() => setDocumentView(fitDocumentView)} title={t('عرض الصفحة كاملة')}><Maximize2 size={17} /></button>
       {sharedDocument?.fileUrl && <a href={lessonFileUrl(sharedDocument.fileUrl)} target="_blank" rel="noreferrer" download title={t('تنزيل الملف')}><Download size={17} /></a>}
+      {renderStudentPenControl()}
     </div>
   </div>;
   const documentSurface = () => ({ width: documentPageRef.current?.clientWidth || 1, height: documentPageRef.current?.clientHeight || 1 });
@@ -2277,6 +2285,7 @@ export function VideoRoom({ assignedRole: role, assignedRoom: roomId, authorize,
     if (!documentOverlayRef.current?.contains(event.target as Node)) return;
     const point = documentPoint(event);
     if (documentTool === 'pointer') { publishPointer({ ...point, space: 'document', page: sharedDocument.page }, true); return; }
+    if (role === 'student' && !studentPenEnabledRef.current) return;
     const annotation: DocumentAnnotation = { id: createWhiteboardId(`document-${documentTool}`), page: sharedDocument.page, kind: documentTool, color: documentColor, size: documentTool === 'highlight' ? 26 : 4, points: [point] };
     documentDrawingRef.current = annotation;
     publishDocumentAnnotations([...documentAnnotationsRef.current, annotation]);
@@ -2297,6 +2306,7 @@ export function VideoRoom({ assignedRole: role, assignedRoom: roomId, authorize,
     const pan = documentPanRef.current;
     if (pan) { setDocumentView(view => constrainDocumentView({ ...view, x: pan.x + event.clientX - pan.clientX, y: pan.y + event.clientY - pan.clientY }, documentSize, documentSurface())); return; }
     const active = documentDrawingRef.current;
+    if (role === 'student' && !studentPenEnabledRef.current) return;
     if (!active || active.kind === 'text') return;
     const last = active.points.at(-1);
     if (last && Math.hypot(point.x - last.x, point.y - last.y) < 2) return;
@@ -2321,6 +2331,7 @@ export function VideoRoom({ assignedRole: role, assignedRoom: roomId, authorize,
   };
 
   const undoDocumentAnnotation = () => {
+    if (role === 'student' && !studentPenEnabledRef.current) return;
     let index = -1;
     for (let itemIndex = documentAnnotationsRef.current.length - 1; itemIndex >= 0; itemIndex -= 1) {
       if (isOwnedWhiteboardId(documentAnnotationsRef.current[itemIndex].id)) { index = itemIndex; break; }

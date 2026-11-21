@@ -64,7 +64,7 @@ export function attachClassroomRelay(io, database) {
         if (Date.now() - windowStart > 1000) { windowStart = Date.now(); count = 0; }
         count += operations.length;
         if (count > 160) return ack({ delivered: false });
-        if (!active.teacher && operations.some(op => ['stroke', 'sync', 'clear'].includes(op.kind))) {
+        if (!active.teacher && operations.some(op => ['stroke', 'sync', 'clear', 'document-annotations'].includes(op.kind))) {
           const booking = await database().collection('bookings').findOne({ id: active.id });
           if (!booking || booking.student_pen_enabled === false) return ack({ delivered: false, rejected: true });
         }

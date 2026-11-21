@@ -42,6 +42,8 @@ test('private invite rooms support multiple guests, scoped signaling, host contr
   assert.equal((await operation(c, { kind: 'erase', ids: [stroke.id] })).accepted, false);
   assert.equal((await operation(a, { kind: 'board-permissions', studentPenEnabled: false })).accepted, true);
   assert.equal((await operation(b, { kind: 'stroke', stroke: { ...stroke, id: stroke.id + 'blocked' } })).accepted, false);
+  assert.equal((await operation(b, { kind: 'document-annotations', annotations: [] })).accepted, false, 'guest file annotations obey host pen permission');
+  assert.equal((await operation(a, { kind: 'document-annotations', annotations: [] })).accepted, true);
   const received = new Promise(resolve => c.once('group:message', resolve));
   assert.equal((await emit(b, 'group:message', { body: 'مرحبا', name: 'forged', author_id: host.id })).ok, true);
   assert.equal((await received).author_id, guest.id);

@@ -45,6 +45,9 @@ test('classroom backup authorizes membership, waits for recipient ACK and retrie
   assert.equal((await emit(teacher, 'classroom:operations', batch([penPermission(false)]))).delivered, true);
   assert.equal((await database.collection('bookings').findOne({ id: 'booking' })).student_pen_enabled, false, 'permission belongs to the lesson and survives reconnects');
   assert.equal((await emit(student, 'classroom:operations', batch([op]))).rejected, true, 'student cannot draw while the teacher has disabled the pen');
+  const documentMark = { kind: 'document-annotations', relayId: 'document-pen-mark', annotations: [] };
+  assert.equal((await emit(student, 'classroom:operations', batch([documentMark]))).rejected, true, 'disabled pen also blocks file annotations');
+  assert.equal((await emit(teacher, 'classroom:operations', batch([documentMark]))).delivered, true, 'teacher retains file annotation control');
   assert.equal((await emit(student, 'classroom:operations', batch([penPermission(true)]))).rejected, true, 'student cannot grant permission');
   assert.equal((await emit(student, 'classroom:operations', batch([{ kind: 'sync', relayId: 'pen-forged-sync', strokes: [], studentPenEnabled: true }]))).rejected, true);
   assert.equal((await emit(student, 'classroom:operations', batch([{ kind: 'sync', relayId: 'pen-snapshot', strokes: [op.stroke] }]))).rejected, true, 'a snapshot cannot bypass a disabled pen');
@@ -61,6 +64,7 @@ test('classroom backup authorizes membership, waits for recipient ACK and retrie
   assert.equal((await emit(teacher, 'classroom:operations', batch([op]))).delivered, true, 'same operation can be replayed after recipient returns');
   assert.equal((await emit(teacher, 'classroom:operations', batch([penPermission(true)]))).delivered, true);
   assert.equal((await emit(returning, 'classroom:operations', batch([op]))).delivered, true, 'the student can draw after permission is restored');
+  assert.equal((await emit(returning, 'classroom:operations', batch([documentMark]))).delivered, true, 'student can annotate files after permission is restored');
   await database.collection('bookings').updateOne({ id: 'booking' }, { $set: { status: 'cancelled' } });
   assert.equal((await emit(returning, 'classroom:join', { bookingId: 'booking' })).accepted, false);
 });
