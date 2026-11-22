@@ -1582,7 +1582,7 @@ app.all('/api/:portal/*path', async (req, res, next) => {
         if (Date.now() < row.start - 900000) fail(403, 'يمكن دخول الحصة قبل موعدها بخمس عشرة دقيقة.');
         if (Date.now() >= Number(row.start) + Number(row.minutes) * 60000 + 5 * 60000) fail(403, 'انتهت الحصة وأُغلقت الغرفة. لا يمكن الدخول إليها مرة أخرى.');
         const bookingDocument = await db.collection('bookings').findOne({ id }, { projection: { _id: 0, room: 1 } });
-        return res.json({ room: bookingDocument.room, role: user.role === 'teachers' ? 'teacher' : 'student', presence: bookingPresence(row) });
+        return res.json({ room: bookingDocument.room, role: user.role === 'teachers' ? 'teacher' : 'student', presence: bookingPresence(row), scheduledEnd: Number(row.start) + Number(row.minutes) * 60000 });
       }
       if (action === 'presence') {
         const participant = (user.role === 'teachers' && row.teacher_id === user.id) || (user.role === 'students' && row.student_id === user.id);
@@ -1633,9 +1633,20 @@ app.all('/api/:portal/*path', async (req, res, next) => {
               const claimed = await db.collection('bookings').updateOne({ id, [peerKey]: peerId, $or: [{ [noticeKey]: { $exists: false } }, { [noticeKey]: { $lte: now - 15000 } }] }, { $set: { [noticeKey]: now } });
               if (claimed.modifiedCount) {
                 const target = isTeacher ? row.student_id : row.teacher_id;
-                const notice = { bookingId: id, role: isTeacher ? 'teacher' : 'student', name: user.name, subject: row.subject, joinedAt: now };
+                const counterpartPresentUntil = Number(presence[isTeacher ? 'student_present_until' : 'teacher_present_until'] || 0);
+                const withinRoomHours = now >= row.start - 900000 && now < Number(row.start) + Number(row.minutes) * 60000 + 300000;
+                const ringUntil = withinRoomHours && peerId && presence[peerKey] === peerId && counterpartPresentUntil <= now ? now + 15000 : undefined;
+                const notice = { bookingId: id, role: isTeacher ? 'teacher' : 'student', name: user.name, subject: row.subject || '', joinedAt: now, ringUntil };
                 io.to(`chat:${target}`).emit('booking:joined', notice);
-                void sendDevicePush(target, { title: isTeacher ? 'الأستاذ دخل الحصة' : 'الطالب دخل الحصة', body: `${user.name} دخل حصة ${row.subject}`, tag: `entry-${id}-${notice.role}`, url: `${isTeacher ? 'students' : 'teachers'}?view=rooms&lesson=${encodeURIComponent(id)}` });
+                if (ringUntil) {
+                  void sendDevicePush(target, {
+                    title: 'مكالمة حصة واردة',
+                    body: `${user.name} بانتظارك في الحصة${row.subject ? ` · ${row.subject}` : ''}`,
+                    tag: `entry-${id}-${notice.role}`,
+                    url: `${isTeacher ? 'students' : 'teachers'}?view=rooms&lesson=${encodeURIComponent(id)}&join=1`,
+                    expiresAt: ringUntil,
+                  }).catch(() => undefined);
+                }
               }
             }
           }

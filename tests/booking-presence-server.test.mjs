@@ -98,8 +98,10 @@ test('booking presence persists before private realtime events and safely clears
     await delay(30);
     assert.equal(alerts.get('student').length, 1);
     assert.equal(alerts.get('student')[0].role, 'teacher');
+    assert.equal(alerts.get('student')[0].ringUntil - alerts.get('student')[0].joinedAt, 15000);
     assert.equal(alerts.get('teacher').length, 1);
     assert.equal(alerts.get('teacher')[0].role, 'student');
+    assert.equal(alerts.get('teacher')[0].ringUntil, undefined, 'the teacher is already in the call');
     assert.equal(alerts.get('other').length + alerts.get('other-teacher').length, 0);
     await store.collection('bookings').updateOne({ id: 'booking' }, { $unset: { teacher_peer_id: '', teacher_present_until: '', teacher_joined_at: '', student_peer_id: '', student_present_until: '', student_joined_at: '' } });
     for (const events of received.values()) events.length = 0;

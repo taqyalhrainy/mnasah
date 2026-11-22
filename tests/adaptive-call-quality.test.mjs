@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 const built = await build({ entryPoints: ['src/services/adaptiveCallQuality.ts'], bundle: true, write: false, format: 'cjs', platform: 'node' });
 const create = new Function('module', 'exports', 'window', 'Date', `${built.outputFiles[0].text}; return module.exports;`);
 const settle = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
-function setup({ screen = false, reject = false, expectsMedia, expectsVideo, onStall } = {}) {
+function setup({ screen = false, reject = false, expectsMedia, expectsVideo, onStall, onVideoStall } = {}) {
   let clock = 100000, polling;
   const changes = [], feedback = [];
   const window = { setInterval(fn) { polling = fn; return 1; }, clearInterval() { polling = undefined; } };
@@ -36,7 +36,7 @@ function setup({ screen = false, reject = false, expectsMedia, expectsVideo, onS
       ['video', { id: 'video', type: 'inbound-rtp', kind: 'video', framesDecoded: frames, packetsReceived: received, packetsLost: 0 }],
     ]),
   };
-  const quality = new AdaptiveCallQuality({ connection, screen: () => screen ? { getSenders: () => [screenVideo] } : undefined, expectsMedia, expectsVideo, onStall, onReceiveQuality: level => feedback.push(level), onChange: level => changes.push(level) });
+  const quality = new AdaptiveCallQuality({ connection, screen: () => screen ? { getSenders: () => [screenVideo] } : undefined, expectsMedia, expectsVideo, onStall, onVideoStall, onReceiveQuality: level => feedback.push(level), onChange: level => changes.push(level) });
   return { quality, speechSdp, changes, feedback, audio, video, screenVideo, connection,
     set(values) { ({ bandwidth = bandwidth, loss = loss, received = received, lost = lost, concealed = concealed, samples = samples, rtt = rtt, frozen = frozen } = values); },
     async tick(count = 1) { for (let i = 0; i < count; i++) { clock += 2000; received += 100; samples += 96000; if (!frozen) frames += 40; polling?.(); await settle(); } },
@@ -50,6 +50,20 @@ test('frozen video requests a smaller moving stream even while voice and packet 
   assert.equal(h.feedback.at(-1), 3); assert.equal(h.video.getParameters().encodings[0].maxBitrate, 28000);
   assert.equal(h.video.getParameters().encodings[0].active, true); assert.equal(h.audio.getParameters().encodings[0].maxBitrate, 20000);
   h.set({ frozen: false }); await h.tick(8); assert.equal(h.feedback.at(-1), 2);
+  h.quality.stop();
+});
+
+test('video stuck from startup repairs its transport even when audio keeps arriving', async () => {
+  let repairs = 0, cameraOn = true;
+  const h = setup({ expectsMedia: () => 'audio', expectsVideo: () => cameraOn, onVideoStall: () => repairs++ });
+  h.set({ frozen: true }); h.quality.start(); await settle();
+  await h.tick(4);
+  assert.equal(repairs, 0, 'try reducing video first');
+  await h.tick();
+  assert.equal(repairs, 1, 'healthy audio does not hide a frozen camera');
+  cameraOn = false;
+  await h.tick(6);
+  assert.equal(repairs, 1, 'a camera switched off should not trigger recovery');
   h.quality.stop();
 });
 

@@ -132,4 +132,11 @@ test('background worker shows owner notifications without an open page and opens
   await completion; assert.equal(messages[0].type, 'platform-notification'); assert.equal(messages[0].view, 'topups');
   handlers.push({ data: { json() { throw new Error('invalid'); } }, waitUntil });
   await completion; assert.equal(shown.length, 2, 'push must always display a notification');
+  const lesson = 'https://emtidad-alelm-owner.onrender.com/students?view=rooms&lesson=booking&join=1';
+  running = [{ url: origin + '/students', postMessage: value => messages.push(value), focus: async () => {} }];
+  handlers.notificationclick({ notification: { close() {}, data: { url: lesson } }, waitUntil });
+  await completion;
+  assert.equal(messages.at(-1).type, 'lesson-reminder');
+  assert.equal(messages.at(-1).id, 'booking');
+  assert.equal(messages.at(-1).join, true);
 });

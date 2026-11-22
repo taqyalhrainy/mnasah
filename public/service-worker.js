@@ -1,4 +1,4 @@
-const CACHE_NAME = 'imtidad-shell-v58';
+const CACHE_NAME = 'imtidad-shell-v59';
 const shellUrl = path => new URL(path, self.registration.scope).href;
 const INDEX_URL = shellUrl('index.html');
 const SHELL_FILES = ['', 'index.html', 'favicon.ico', 'images/emtidad-alelm-final-logo-48.png', 'images/emtidad-alelm-final-logo-192.png', 'manifest.webmanifest'].map(shellUrl);
@@ -117,8 +117,9 @@ self.addEventListener('notificationclick', event => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const existing = windows.find(client => new URL(client.url).pathname === target.pathname);
     if (existing) {
-      if (target.searchParams.has('lesson')) existing.postMessage({ type: 'lesson-reminder', id: target.searchParams.get('lesson') });
-      if (target.searchParams.has('view')) existing.postMessage({ type: 'platform-notification', view: target.searchParams.get('view') });
+      const join = target.searchParams.get('join') === '1' && target.searchParams.has('lesson');
+      if (target.searchParams.has('lesson')) existing.postMessage({ type: 'lesson-reminder', id: target.searchParams.get('lesson'), join });
+      if (!join && target.searchParams.has('view')) existing.postMessage({ type: 'platform-notification', view: target.searchParams.get('view') });
       return existing.focus();
     }
     return self.clients.openWindow(target.href);

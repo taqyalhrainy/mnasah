@@ -7,6 +7,7 @@ import { apiMediaUrl, request, portalNames, type Portal, type User } from '../se
 import '../styles/portal.css';
 import { useDirectChat, type BookingCreatedNotice } from '../features/chat/useDirectChat';
 import { useDeviceNotifications } from '../services/useDeviceNotifications';
+import { useLessonRingtone } from '../services/useLessonRingtone';
 import { removeDevicePush } from '../services/pushNotifications';
 import { PreferenceControls, direction, usePreferences, t, locale } from '../i18n/preferences';
 import { IosInstallGuide } from './IosInstallGuide';
@@ -20,6 +21,7 @@ const VideoTestPage = lazyWithRetry(() => import('../features/video/VideoTestPag
 const GroupCallPage = lazyWithRetry(() => import('../features/video/GroupCallPage').then(module => ({ default: module.GroupCallPage })));
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> };
 type AdminNotificationCounts = Record<string, number>;
+type LessonEntryNotice = { bookingId: string; role: 'teacher' | 'student'; name: string; subject: string; joinedAt: number; ringUntil?: number };
 const portalNotificationViews: Record<Portal, string[]> = { admin: ['bookings', 'reports', 'users', 'topups', 'audit', 'payments', 'catalog', 'profile'], teachers: ['home', 'rooms', 'messages', 'available', 'earnings', 'profile'], students: ['home', 'rooms', 'messages', 'tutors', 'wallet', 'profile'] };
 function notificationView(portal: Portal) {
   const query = new URLSearchParams(location.search);
@@ -93,23 +95,49 @@ function PortalApp() {
   const [iosGuideOpen, setIosGuideOpen] = useState(false);
   const deviceNotifications = useDeviceNotifications(portal, user?.status === 'active' ? user.id : undefined);
   const requireNotifications = user?.status === 'active' && deviceNotifications.supported && deviceNotifications.needsPermission;
-  const [lessonEntry, setLessonEntry] = useState<{ bookingId: string; role: string; name: string; subject: string } | null>(null);
+  const [lessonEntry, setLessonEntry] = useState<LessonEntryNotice | null>(null);
+  const [incomingLessonId, setIncomingLessonId] = useState(() => {
+    const query = new URLSearchParams(location.search);
+    return query.get('join') === '1' ? query.get('lesson') : null;
+  });
+  const clearIncomingLesson = useCallback(() => setIncomingLessonId(null), []);
+  useLessonRingtone(lessonEntry?.ringUntil);
   useEffect(() => {
     setLessonEntry(null);
+    if (!user?.id || portal === 'admin') return;
+    const recipientRole = portal === 'teachers' ? 'teacher' : 'student';
     const receive = (event: Event) => {
-      const notice = (event as CustomEvent).detail;
-      if (notice && typeof notice.bookingId === 'string' && typeof notice.name === 'string' && typeof notice.subject === 'string' && ['teacher', 'student'].includes(notice.role)) { setBookingAlert(null); setLessonEntry(notice); }
+      const notice = (event as CustomEvent<LessonEntryNotice>).detail;
+      if (!notice || typeof notice.bookingId !== 'string' || typeof notice.name !== 'string' || typeof notice.subject !== 'string' || !Number.isFinite(notice.joinedAt) || !['teacher', 'student'].includes(notice.role) || notice.role === recipientRole) return;
+      if (notice.ringUntil && (notice.ringUntil <= Date.now() || document.documentElement.classList.contains('call-active'))) return;
+      setBookingAlert(null);
+      setLessonEntry(notice);
+    };
+    const presence = (event: Event) => {
+      const snapshot = (event as CustomEvent).detail;
+      setLessonEntry(current => {
+        if (!current?.ringUntil || current.bookingId !== snapshot?.bookingId || snapshot.updatedAt < current.joinedAt) return current;
+        const callerPresent = snapshot[`${current.role}_present_until`] > snapshot.updatedAt;
+        const recipientPresent = snapshot[`${recipientRole}_present_until`] > snapshot.updatedAt;
+        return callerPresent && !recipientPresent ? current : null;
+      });
     };
     window.addEventListener('booking:joined', receive);
-    return () => window.removeEventListener('booking:joined', receive);
-  }, [user?.id]);
+    window.addEventListener('booking:presence', presence);
+    return () => { window.removeEventListener('booking:joined', receive); window.removeEventListener('booking:presence', presence); };
+  }, [portal, user?.id]);
   useEffect(() => {
     if (!lessonEntry) return;
-    const timer = window.setTimeout(() => setLessonEntry(null), 10000);
+    const delay = lessonEntry.ringUntil ? Math.max(0, Math.min(15000, lessonEntry.ringUntil - Date.now())) : 10000;
+    const timer = window.setTimeout(() => setLessonEntry(null), delay);
     return () => clearTimeout(timer);
   }, [lessonEntry]);
   useEffect(() => {
     const openNotification = (event: MessageEvent) => {
+      if (event.data?.type === 'lesson-reminder' && event.data.join === true && typeof event.data.id === 'string' && portal !== 'admin') {
+        if (allowNavigation()) { setViewState('rooms'); setIncomingLessonId(event.data.id); setLessonEntry(null); }
+        return;
+      }
       if (event.data?.type !== 'platform-notification' || !portalNotificationViews[portal].includes(event.data.view)) return;
       void openView(event.data.view);
     };
@@ -262,7 +290,7 @@ function PortalApp() {
       <div className={`workspace-content ${portal !== 'admin' && view === 'home' ? 'home-workspace-content' : ''}`} id="main-content" tabIndex={-1}>
       {portal === 'teachers' && view === 'profile' && <div className="teacher-profile-rating-summary"><Star fill="currentColor" /><span><small>{t('تقييمك على المنصة')}</small><strong>{user.teacher_rating_count && user.teacher_rating !== null && user.teacher_rating !== undefined ? `${user.teacher_rating.toFixed(1)} / 5` : t('لم تُقيّم بعد')}</strong>{Boolean(user.teacher_rating_count) && <em>{t('{v0} تقييم', { v0: user.teacher_rating_count || 0 })}</em>}</span></div>}
       {error && <p className="notice error" role="alert">{t(error)}</p>}
-      {user.status === 'suspended' ? <p className="notice error">{t("حسابك موقوف. راجع الإدارة.")}</p> : user.status === 'pending' && portal === 'teachers' && user.verification?.verification_status !== 'submitted' && user.verification?.verification_status !== 'approved' ? <RegistrationFlow portal="teachers" existingUser={user} onLogin={setUser} onCancel={logout} /> : user.status === 'pending' && view !== 'profile' ? <section className="empty-state"><ShieldCheck size={34} /><h2>{t("طلبك قيد المراجعة")}</h2><p>{t("وصلت بياناتك وصورتك وفيديو التحقق والمستندات إلى الأونر. سنفعّل الحساب بعد المراجعة.")}</p><button className="secondary-button" onClick={() => setRetry(retry + 1)}>{t("تحديث حالة الطلب")}</button></section> : <PortalWorkspace key={user.id} portal={portal} user={user} view={view} onUser={setUser} onView={setView} onRoomLiveChange={setRoomLive} onReminderControls={captureLessonReminders} searchFocusKey={searchFocusKey} />}
+      {user.status === 'suspended' ? <p className="notice error">{t("حسابك موقوف. راجع الإدارة.")}</p> : user.status === 'pending' && portal === 'teachers' && user.verification?.verification_status !== 'submitted' && user.verification?.verification_status !== 'approved' ? <RegistrationFlow portal="teachers" existingUser={user} onLogin={setUser} onCancel={logout} /> : user.status === 'pending' && view !== 'profile' ? <section className="empty-state"><ShieldCheck size={34} /><h2>{t("طلبك قيد المراجعة")}</h2><p>{t("وصلت بياناتك وصورتك وفيديو التحقق والمستندات إلى الأونر. سنفعّل الحساب بعد المراجعة.")}</p><button className="secondary-button" onClick={() => setRetry(retry + 1)}>{t("تحديث حالة الطلب")}</button></section> : <PortalWorkspace key={user.id} portal={portal} user={user} view={view} onUser={setUser} onView={setView} onRoomLiveChange={setRoomLive} onReminderControls={captureLessonReminders} searchFocusKey={searchFocusKey} incomingLessonId={incomingLessonId} onIncomingLessonHandled={clearIncomingLesson} />}
       {portal !== 'admin' && user.status === 'active' && <div hidden={view !== 'messages'}><Suspense fallback={<p role="status">{t("جارٍ تجهيز الرسائل…")}</p>}><DirectMessages key={user.id} portal={portal} user={user} chat={chat} active={view === 'messages'} /></Suspense></div>}
       </div></section>
     {iosGuideOpen && <IosInstallGuide onClose={() => setIosGuideOpen(false)} />}
@@ -276,7 +304,15 @@ function PortalApp() {
     </div>}
     {deviceNotifications.permissionHelpOpen && !deviceNotifications.enabled && <NotificationPermissionHelp busy={deviceNotifications.busy} hint={deviceNotifications.hint} onCheck={() => void deviceNotifications.recheck()} onClose={deviceNotifications.closePermissionHelp} />}
     {user.status === 'active' && deviceNotifications.checked && !deviceNotifications.supported && <aside className="device-notification-prompt" role="status"><BellRing size={22} /><div><strong>{t('تفعيل إشعارات الجهاز')}</strong><p>{t('افتح التطبيق من أيقونته على الشاشة الرئيسية. تنبيهات الآيفون تحتاج iOS 16.4 أو أحدث.')}</p></div></aside>}
-    {lessonEntry && <button className="booking-created-toast lesson-entry-toast" type="button" onClick={() => { setView('rooms'); setLessonEntry(null); }}><BellRing size={23} /><span><strong>{t(lessonEntry.role === 'teacher' ? 'الأستاذ دخل الحصة' : 'الطالب دخل الحصة')}</strong><small>{t('{v0} دخل حصة {v1}', { v0: lessonEntry.name, v1: lessonEntry.subject })}</small></span></button>}
+    {lessonEntry?.ringUntil ? <aside className="booking-created-toast lesson-entry-toast incoming-lesson-call" aria-label={t('مكالمة حصة واردة')}>
+      <BellRing size={25} aria-hidden="true" />
+      <div role="status"><strong>{t('مكالمة حصة واردة')}</strong><small>{lessonEntry.name}{lessonEntry.subject && ` · ${lessonEntry.subject}`}</small></div>
+      <button className="primary-button" type="button" onClick={() => {
+        if (view !== 'rooms' && !allowNavigation()) return;
+        setViewState('rooms'); setIncomingLessonId(lessonEntry.bookingId); setLessonEntry(null);
+      }}>{t('انضم الآن')}</button>
+      <button className="icon-button" type="button" aria-label={t('إغلاق')} onClick={() => setLessonEntry(null)}><X size={19} /></button>
+    </aside> : lessonEntry && <button className="booking-created-toast lesson-entry-toast" type="button" onClick={() => { setView('rooms'); setLessonEntry(null); }}><BellRing size={23} /><span><strong>{t(lessonEntry.role === 'teacher' ? 'الأستاذ دخل الحصة' : 'الطالب دخل الحصة')}</strong><small>{t('{v0} دخل حصة {v1}', { v0: lessonEntry.name, v1: lessonEntry.subject })}</small></span></button>}
     {bookingAlert && <button className="booking-created-toast" type="button" onClick={() => { setView('rooms'); setBookingAlert(null); }}><Bell size={21} /><span><strong>{t(bookingAlert.audience === 'teacher' ? 'حجز جديد' : 'تم تأكيد حجزك')}</strong><small>{bookingAlert.audience === 'teacher' ? t('حجز طالب حصة جديدة معك. افتح الحصص المحجوزة للتفاصيل.') : t('تم حجز الحصة بنجاح وأضيفت إلى حصصك المحجوزة.')}</small>{(bookingAlert.audience === 'teacher' ? bookingAlert.student_phone : bookingAlert.teacher_phone) && <b dir="ltr">{bookingAlert.audience === 'teacher' ? bookingAlert.student_phone : bookingAlert.teacher_phone}</b>}</span></button>}
     {portal !== 'admin' && supportWhatsapp && <a className="support-whatsapp" href={`https://wa.me/${whatsappHrefNumber(supportWhatsapp)}?text=${encodeURIComponent(t('مرحباً، أحتاج مساعدة في منصة امتداد العلم'))}`} target="_blank" rel="noreferrer" aria-label={t('التواصل مع الدعم عبر واتساب')}><span><small>{t('الدعم الفني')}</small><strong dir="ltr">{supportWhatsapp}</strong></span></a>}
   </main>;

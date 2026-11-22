@@ -77,7 +77,7 @@ const availableBookingStarts = (slot: Slot, minutes: number) => bookingStarts(sl
 const slotBookableOnDay = (slot: Slot, value: number, freeTrial = false) => (freeTrial && slot.teacher_free_trial_enabled ? [{ minutes: 30, price: 0 }, ...slotOfferings(slot)] : slotOfferings(slot)).some(offering => availableBookingStarts(slot, offering.minutes).some(start => localDayKey(start) === localDayKey(value)));
 const teachingChoiceLabel = (choice: TeachingChoice, category?: Category) => [t(choice.categoryName), catalogText(choice.subject), ...(category?.levels.length ? [choice.levels.length === category.levels.length ? t('كل المستويات') : choice.levels.map(catalogText).join('، ')] : [])].join(' › ');
 
-export function PortalWorkspace({ portal, user, view, onUser, onView, onRoomLiveChange, onReminderControls, searchFocusKey = 0 }: { portal: Portal; user: User; view: string; onUser: (u: User | null) => void; onView: (view: string) => void; onRoomLiveChange?: (live: boolean) => void; onReminderControls?: (enabled: boolean, hint: string, toggle: () => void) => void; searchFocusKey?: number }) {
+export function PortalWorkspace({ portal, user, view, onUser, onView, onRoomLiveChange, onReminderControls, searchFocusKey = 0, incomingLessonId, onIncomingLessonHandled }: { portal: Portal; user: User; view: string; onUser: (u: User | null) => void; onView: (view: string) => void; onRoomLiveChange?: (live: boolean) => void; onReminderControls?: (enabled: boolean, hint: string, toggle: () => void) => void; searchFocusKey?: number; incomingLessonId?: string | null; onIncomingLessonHandled?: () => void }) {
   usePreferences();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const bookingsRef = useRef(bookings);
@@ -175,6 +175,7 @@ export function PortalWorkspace({ portal, user, view, onUser, onView, onRoomLive
   const [packageBookingSubject, setPackageBookingSubject] = useState('');
   const [packageBookingSelections, setPackageBookingSelections] = useState<PackageSelectionMap>({});
   const [room, setRoom] = useState<Room | null>(null);
+  const handledIncomingLesson = useRef<string | null>(null);
   const [callCompact, setCallCompact] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [ratingDraft, setRatingDraft] = useState(0);
@@ -228,6 +229,7 @@ export function PortalWorkspace({ portal, user, view, onUser, onView, onRoomLive
   useEffect(() => {
     const open = (event: MessageEvent) => {
       if (event.data?.type !== 'lesson-reminder' || typeof event.data.id !== 'string') return;
+      if (event.data.join) return;
       history.replaceState({}, '', `/${portal}?lesson=${encodeURIComponent(event.data.id)}`);
       onView(portal === 'admin' ? 'bookings' : 'rooms'); setRevision(value => value + 1);
     };
@@ -349,9 +351,9 @@ export function PortalWorkspace({ portal, user, view, onUser, onView, onRoomLive
     const url = URL.createObjectURL(new Blob(['\uFEFF' + rows.map(r => r.map(safe).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = 'imtidad-bookings.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  async function join(b: Booking) {
+  async function join(b: Pick<Booking, 'id'>) {
     await act(async () => {
-      const data = await request<Pick<Room, 'room' | 'role' | 'presence'>>(`${portal}/bookings/${b.id}/room`);
+      const data = await request<Pick<Room, 'room' | 'role' | 'presence' | 'scheduledEnd'>>(`${portal}/bookings/${b.id}/room`);
       const previousPresence = presenceUpdatesRef.current.get(b.id);
       if (data.presence && (!previousPresence || previousPresence.updatedAt <= data.presence.updatedAt)) {
         const presence = { ...data.presence, receivedAt: performance.now() };
@@ -361,9 +363,21 @@ export function PortalWorkspace({ portal, user, view, onUser, onView, onRoomLive
       setSelected(null);
       setMessages([]);
       setCallCompact(false);
-      setRoom({ id: b.id, ...data, scheduledEnd: b.start + b.minutes * 60000 });
+      setRoom({ id: b.id, ...data });
     }, t("الغرفة جاهزة."));
   }
+  useEffect(() => {
+    if (!incomingLessonId) { handledIncomingLesson.current = null; return; }
+    if (portal === 'admin' || view !== 'rooms' || busy || handledIncomingLesson.current === incomingLessonId) return;
+    handledIncomingLesson.current = incomingLessonId;
+    onIncomingLessonHandled?.();
+    const url = new URL(location.href);
+    if (url.searchParams.get('join') === '1') {
+      url.searchParams.delete('join'); url.searchParams.delete('lesson');
+      history.replaceState(history.state, '', url);
+    }
+    if (!room) void join({ id: incomingLessonId });
+  }, [incomingLessonId, portal, view, busy, room, onIncomingLessonHandled]);
   const cancel = async (b: Booking) => {
     try {
       const { quote } = await request<{ quote: CancellationQuote }>(`${portal}/bookings/${b.id}/cancellation`);

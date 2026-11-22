@@ -480,6 +480,8 @@ export class VideoConnection {
   private clearRemoteParticipant() {
     const wasPresent = this.remotePresent;
     this.remotePresent = false;
+    this.remoteVideoExpected = false;
+    this.remoteAudioExpected = true;
     this.closeRemoteMedia();
     if (!wasPresent || this.closed) return;
     this.callbacks.onRemoteScreenStream?.(null);
@@ -851,6 +853,7 @@ export class VideoConnection {
           expectsMedia: () => this.remoteAudioExpected ? 'audio' : this.remoteVideoExpected ? 'video' : null,
           expectsVideo: () => this.remoteVideoExpected && document.visibilityState !== 'hidden',
           onStall: () => this.repairMediaPath(),
+          onVideoStall: () => this.repairMediaPath(),
         });
         this.quality.start();
       }

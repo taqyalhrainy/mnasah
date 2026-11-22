@@ -61,6 +61,7 @@ export class AdaptiveCallQuality {
     expectsMedia?: () => 'audio' | 'video' | null;
     expectsVideo?: () => boolean;
     onStall?: () => void;
+    onVideoStall?: () => void;
   }) {}
 
   start() {
@@ -133,6 +134,7 @@ export class AdaptiveCallQuality {
           }
         }
         const expected = this.options.expectsMedia?.() || null;
+        let videoStalled = false, mediaStalled = false;
         if (this.options.expectsVideo?.() && report) {
           const videoRows = rows.filter(row => row.type === 'inbound-rtp' && (row.kind || row.mediaType) === 'video');
           // Audio can remain healthy while every large video keyframe is lost.
@@ -142,7 +144,10 @@ export class AdaptiveCallQuality {
             this.frozenVideoSamples = decoded === this.lastDecodedVideo ? this.frozenVideoSamples + 1 : 0;
             this.lastDecodedVideo = decoded;
             if (this.frozenVideoSamples >= 3) { receive = 3; measured = true; }
-          }
+            // Give the smaller stream a chance to recover, then repair even
+            // if audio and incoming RTP packets never stopped.
+            if (this.frozenVideoSamples >= 5) { this.frozenVideoSamples = 3; videoStalled = true; }
+          } else { this.lastDecodedVideo = -1; this.frozenVideoSamples = 0; }
         } else { this.lastDecodedVideo = -1; this.frozenVideoSamples = 0; }
         if (expected !== this.lastExpectedMedia) { this.stalledSamples = 0; this.lastMediaPackets = -1; this.lastExpectedMedia = expected; }
         const media = expected ? rows.filter(row => row.type === 'inbound-rtp' && (row.kind || row.mediaType) === expected) : [];
@@ -150,8 +155,10 @@ export class AdaptiveCallQuality {
           const packets = media.reduce((sum, row) => sum + (row.packetsReceived || 0), 0);
           this.stalledSamples = packets === this.lastMediaPackets ? this.stalledSamples + 1 : 0;
           this.lastMediaPackets = packets;
-          if (this.stalledSamples >= 4) { this.stalledSamples = 0; this.options.onStall?.(); }
+          if (this.stalledSamples >= 4) { this.stalledSamples = 0; mediaStalled = true; }
         } else { this.stalledSamples = 0; this.lastMediaPackets = -1; }
+        if (mediaStalled) this.options.onStall?.();
+        else if (videoStalled) this.options.onVideoStall?.();
       }
       if (measured) {
         // Reduce immediately; recover only one step after 16 clean seconds.

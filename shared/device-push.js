@@ -14,7 +14,9 @@ export async function deliverDevicePush(db, send, userId, payload, endpoint) {
   await Promise.all(rows.map(async row => {
     try {
       if (!validPushSubscription(row.subscription)) return;
-      await send(row.subscription, JSON.stringify(payload), { TTL: 86400, urgency: 'high', timeout: 10000 });
+      const remaining = payload.expiresAt === undefined ? 86400 : Math.floor((payload.expiresAt - Date.now()) / 1000);
+      if (remaining <= 0) return;
+      await send(row.subscription, JSON.stringify(payload), { TTL: remaining, urgency: 'high', timeout: 10000 });
       sent++;
     } catch (error) {
       if ([404, 410].includes(Number(error?.statusCode))) await db.collection('push_subscriptions').deleteOne({ endpoint: row.endpoint, user_id: userId });

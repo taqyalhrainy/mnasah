@@ -1,4 +1,5 @@
 export const additionalMessages: Record<string, string> = {
+  'مكالمة حصة واردة': 'Incoming lesson call',
   'التنبيهات مفعّلة': 'Notifications enabled',
   'فعّل الإشعارات لتعرف فور دخول الطرف الآخر للحصة وتصلك الرسائل والحجوزات.': 'Enable notifications to know when the other participant joins and to receive messages and bookings.',
   'الأستاذ دخل الحصة': 'The teacher joined the lesson',
