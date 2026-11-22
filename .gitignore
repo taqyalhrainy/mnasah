@@ -19,6 +19,10 @@ coverage/
 *.p12
 *.jks
 *.keystore
+android/app/google-services.json
+android/.gradle/
+android/local.properties
+ios/*.xcodeproj/xcuserdata/
 
 # Local platform/deployment state
 DO_NOT_UPLOAD/

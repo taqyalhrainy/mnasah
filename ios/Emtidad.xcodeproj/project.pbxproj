@@ -1,0 +1,88 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        A00000000000000000000001 = {
+            isa = PBXProject;
+            attributes = {
+                TargetAttributes = {
+                    A00000000000000000000007 = {
+                        ProvisioningStyle = Automatic;
+                        SystemCapabilities = { com.apple.Push = { enabled = 1; }; };
+                    };
+                };
+            };
+            buildConfigurationList = A0000000000000000000000B;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = ar;
+            knownRegions = (ar, en, Base);
+            mainGroup = A00000000000000000000002;
+            productRefGroup = A00000000000000000000003;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (A00000000000000000000007);
+        };
+        A00000000000000000000002 = {
+            isa = PBXGroup;
+            children = (A00000000000000000000004, A00000000000000000000003);
+            sourceTree = "<group>";
+        };
+        A00000000000000000000003 = {
+            isa = PBXGroup;
+            children = (A00000000000000000000006);
+            name = Products;
+            sourceTree = "<group>";
+        };
+        A00000000000000000000004 = {
+            isa = PBXGroup;
+            children = (A00000000000000000000005, A00000000000000000000010, A00000000000000000000011);
+            path = Emtidad;
+            sourceTree = "<group>";
+        };
+        A00000000000000000000005 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+        A00000000000000000000006 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Emtidad.app; sourceTree = BUILT_PRODUCTS_DIR; };
+        A00000000000000000000007 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = A0000000000000000000000C;
+            buildPhases = (A00000000000000000000008);
+            buildRules = ();
+            dependencies = ();
+            name = Emtidad;
+            productName = Emtidad;
+            productReference = A00000000000000000000006;
+            productType = "com.apple.product-type.application";
+        };
+        A00000000000000000000008 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000009); runOnlyForDeploymentPostprocessing = 0; };
+        A00000000000000000000009 = { isa = PBXBuildFile; fileRef = A00000000000000000000005; };
+        A0000000000000000000000B = { isa = XCConfigurationList; buildConfigurations = (A0000000000000000000000D, A0000000000000000000000E); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        A0000000000000000000000C = { isa = XCConfigurationList; buildConfigurations = (A0000000000000000000000F, A00000000000000000000012); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        A0000000000000000000000D = {
+            isa = XCBuildConfiguration;
+            buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_VERSION = 5.0; };
+            name = Debug;
+        };
+        A0000000000000000000000E = {
+            isa = XCBuildConfiguration;
+            buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SWIFT_COMPILATION_MODE = wholemodule; SWIFT_VERSION = 5.0; };
+            name = Release;
+        };
+        A0000000000000000000000F = {
+            isa = XCBuildConfiguration;
+            baseConfigurationReference = A00000000000000000000013;
+            buildSettings = { PUSH_ENVIRONMENT = development; };
+            name = Debug;
+        };
+        A00000000000000000000010 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+        A00000000000000000000011 = { isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Emtidad.entitlements; sourceTree = "<group>"; };
+        A00000000000000000000012 = {
+            isa = XCBuildConfiguration;
+            baseConfigurationReference = A00000000000000000000013;
+            buildSettings = { PUSH_ENVIRONMENT = production; };
+            name = Release;
+        };
+        A00000000000000000000013 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Emtidad/App.xcconfig; sourceTree = SOURCE_ROOT; };
+    };
+    rootObject = A00000000000000000000001;
+}

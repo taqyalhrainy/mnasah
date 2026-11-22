@@ -8,6 +8,7 @@ import '../styles/portal.css';
 import { useDirectChat, type BookingCreatedNotice } from '../features/chat/useDirectChat';
 import { useDeviceNotifications } from '../services/useDeviceNotifications';
 import { useLessonRingtone } from '../services/useLessonRingtone';
+import { useNativeLessonCalls } from '../services/useNativeLessonCalls';
 import { removeDevicePush } from '../services/pushNotifications';
 import { PreferenceControls, direction, usePreferences, t, locale } from '../i18n/preferences';
 import { IosInstallGuide } from './IosInstallGuide';
@@ -101,7 +102,8 @@ function PortalApp() {
     return query.get('join') === '1' ? query.get('lesson') : null;
   });
   const clearIncomingLesson = useCallback(() => setIncomingLessonId(null), []);
-  useLessonRingtone(lessonEntry?.ringUntil);
+  const nativeCallRinging = useNativeLessonCalls(portal, user?.status === 'active' && user.role === portal ? user.id : undefined);
+  useLessonRingtone(nativeCallRinging ? undefined : lessonEntry?.ringUntil);
   useEffect(() => {
     setLessonEntry(null);
     if (!user?.id || portal === 'admin') return;

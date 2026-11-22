@@ -25,6 +25,7 @@ import { GOOGLE_WEB_CLIENT_ID } from '../shared/google.js';
 import { educationCatalog, educationGroups } from '../shared/jordan-catalog.js';
 import { validCatalogOrder } from '../shared/catalog-order.js';
 import { validPushSubscription, deliverDevicePush, notifyPlatformOwners } from '../shared/device-push.js';
+import { nativeCallDevice, nativeCallSenders, ringNativeLessonDevices } from '../shared/native-lesson-calls.js';
 import { portalRequestAllowed, portalRoleAllowed, publicOwnerPage } from '../shared/portal-access.js';
 import { slotAvailability, bookingStarts } from '../shared/slot-availability.js';
 import { serveLessonFile } from './lesson-files.js';
@@ -59,6 +60,7 @@ const VAPID_PUBLIC_KEY = String(process.env.VAPID_PUBLIC_KEY || '').trim();
 const VAPID_PRIVATE_KEY = String(process.env.VAPID_PRIVATE_KEY || '').trim();
 const VAPID_SUBJECT = String(process.env.VAPID_SUBJECT || 'mailto:support@emtidad-alelm.onrender.com').trim();
 const pushReady = Boolean(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY);
+const nativeCallPush = nativeCallSenders();
 if (pushReady) webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 function validChatOrigin(origin, req) {
   if (!origin) return true;
@@ -207,6 +209,11 @@ async function connect() {
     db.collection('package_purchases').createIndex({ teacher_id: 1, status: 1 }),
     db.collection('push_subscriptions').createIndex({ endpoint: 1 }, { unique: true }),
     db.collection('push_subscriptions').createIndex({ user_id: 1, updated: -1 }),
+    ...(nativeCallPush.android || nativeCallPush.ios ? [
+      db.collection('native_call_devices').createIndex({ platform: 1, token: 1 }, { unique: true }),
+      db.collection('native_call_devices').createIndex({ user_id: 1 }),
+      db.collection('native_call_devices').createIndex({ updated_at: 1 }, { expireAfterSeconds: 365 * 86400 }),
+    ] : []),
     db.collection('admin_notifications').createIndex({ created: -1 }),
     db.collection('admin_notifications').createIndex({ read_at: 1, created: -1 }),
   ]);
@@ -994,6 +1001,19 @@ app.all('/api/:portal/*path', async (req, res, next) => {
       return res.json({ ok: true });
     }
     if (user.status !== 'active') fail(403, 'هذا الحساب بانتظار موافقة الإدارة.');
+    if (path === 'native-calls/register' && req.method === 'POST') {
+      if (!req.headers.origin || !validChatOrigin(req.headers.origin, req) || !req.is('application/json') || !['students', 'teachers'].includes(user.role)) fail(403, 'مصدر الطلب غير صالح.');
+      const device = nativeCallDevice(body);
+      if (!device) fail(400, 'اشتراك المكالمات غير صالح.');
+      if (!nativeCallPush[device.platform]) return res.json({ enabled: false });
+      const token = cookie(req, sessionCookie(portal)) || cookie(req, 'mansah_session');
+      await db.collection('native_call_devices').updateOne(
+        { platform: device.platform, token: device.token },
+        { $set: { ...device, user_id: user.id, session_token: digest(token), updated_at: new Date() } },
+        { upsert: true },
+      );
+      return res.json({ enabled: true });
+    }
     if (path === 'free-trial') {
       if (user.role === 'students' && !write) return res.json(await freeTrialStatus(db, user.id));
       if (user.role !== 'teachers') fail(403, 'هذا الخيار متاح للأساتذة فقط.');
@@ -1639,13 +1659,18 @@ app.all('/api/:portal/*path', async (req, res, next) => {
                 const notice = { bookingId: id, role: isTeacher ? 'teacher' : 'student', name: user.name, subject: row.subject || '', joinedAt: now, ringUntil };
                 io.to(`chat:${target}`).emit('booking:joined', notice);
                 if (ringUntil) {
+                  const recipientPortal = isTeacher ? 'students' : 'teachers';
                   void sendDevicePush(target, {
                     title: 'مكالمة حصة واردة',
                     body: `${user.name} بانتظارك في الحصة${row.subject ? ` · ${row.subject}` : ''}`,
                     tag: `entry-${id}-${notice.role}`,
-                    url: `${isTeacher ? 'students' : 'teachers'}?view=rooms&lesson=${encodeURIComponent(id)}&join=1`,
+                    url: `${recipientPortal}?view=rooms&lesson=${encodeURIComponent(id)}&join=1`,
                     expiresAt: ringUntil,
                   }).catch(() => undefined);
+                  void ringNativeLessonDevices(db, nativeCallPush, target, {
+                    kind: 'incoming-lesson', id: crypto.randomUUID(), bookingId: id,
+                    portal: recipientPortal, caller: String(user.name || '').slice(0, 100), expiresAt: ringUntil,
+                  }).catch(() => console.warn('Could not look up native devices for incoming lesson call'));
                 }
               }
             }
