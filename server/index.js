@@ -2,6 +2,7 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import express from 'express';
 import { MongoClient } from 'mongodb';
+import { DATABASE_MIGRATION_HOLD, migrationUnavailable } from './database-migration-maintenance.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
@@ -38,6 +39,12 @@ const videoIce = createVideoIceProvider();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
 const app = express();
+let databaseMigrationHold = DATABASE_MIGRATION_HOLD;
+// Block callbacks as well as ordinary APIs before any authentication/database work.
+app.use((req, res, next) => {
+  if (databaseMigrationHold && req.path !== '/health') return migrationUnavailable(res);
+  next();
+});
 const httpServer = createServer(app);
 const io = new Server(httpServer, { cors: { origin: CLIENT_ORIGIN_ALLOWED, credentials: true } });
 function CLIENT_ORIGIN_ALLOWED(origin, callback) {
@@ -143,7 +150,7 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
-app.get('/health', (_req, res) => res.json({ ok: true }));
+app.get('/health', (_req, res) => res.json({ ok: true, databaseMigrationHold }));
 app.get('/api/public/config', (_req, res) => res.json({
   portalMode: portalMode(),
   googleClientId: GOOGLE_CLIENT_ID,
@@ -159,6 +166,7 @@ app.use('/call', (_req, res, next) => { res.setHeader('X-Robots-Tag', 'noindex, 
 app.use(groupCalls.serve);
 let topupProofBytes;
 async function connect() {
+  if (databaseMigrationHold) fail(503, 'Database migration maintenance is enabled.');
   if (db) return db;
   if (!MONGODB_URI) fail(500, 'MongoDB غير مضبوط على الخادم.');
   client = new MongoClient(MONGODB_URI, MONGODB_USER ? { auth: { username: MONGODB_USER, password: MONGODB_PASSWORD } } : {});
@@ -521,6 +529,7 @@ async function getUser(req, role) {
   return user;
 }
 io.use(async (socket, next) => {
+  if (databaseMigrationHold) return next(new Error('Database migration maintenance'));
   try {
     if (!validChatOrigin(socket.handshake.headers.origin, socket.request)) return next(new Error('Unauthorized'));
     if (socket.handshake.auth?.groupToken) return next(await groupCalls.authorizeSocket(socket) ? undefined : new Error('Unauthorized'));
@@ -1820,6 +1829,8 @@ app.use((error, _req, res, _next) => {
 
 export function startPlatformServer({ database, attachmentStore, topupProofStore, port = PORT, portalMode: mode } = {}) {
   portalModeOverride = mode;
+  // Existing isolated tests explicitly inject their own disposable database.
+  if (database) databaseMigrationHold = false;
   if (database) db = database;
   if (attachmentStore) attachmentBytes = attachmentStore;
   if (topupProofStore) topupProofBytes = topupProofStore;
