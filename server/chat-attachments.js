@@ -5,6 +5,7 @@ import { mongoChatStore } from './chat-store.js';
 import { attachmentFail as fail, attachmentHeaders, attachmentAccess, uploadMetadata, prepareUpload, publicAttachment, downloadAttachment, previewType, cleanupAttachments, byteRange } from '../shared/chat-attachments.js';
 
 export function gridAttachmentBytes(db) {
+  if (db.driver === 'sqlite') return db.fileBytes('chat_files');
   const bucket = new GridFSBucket(db, { bucketName: 'chat_files', chunkSizeBytes: 255 * 1024 });
   const files = db.collection('chat_files.files');
   return {

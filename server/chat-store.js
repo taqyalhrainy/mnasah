@@ -5,6 +5,7 @@ export function mongoChatStore(db) {
   const messages = db.collection('direct_messages');
   return {
     async relationships(user) {
+      if (db.driver === 'sqlite') return db.relationships(user);
       const match = user.role === 'students' ? { student_id: user.id } : {};
       return db.collection('bookings').aggregate([
         { $match: match }, { $lookup: { from: 'slots', localField: 'slot_id', foreignField: 'id', as: 'slot' } },

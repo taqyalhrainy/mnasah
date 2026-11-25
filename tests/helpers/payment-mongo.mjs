@@ -1,4 +1,6 @@
+import { sqliteFixture } from './sqlite-fixture.mjs';
 export function paymentDb() {
+  if (process.env.EMTIDAD_TEST_SQLITE === '1') return sqliteFixture();
   const data = new Map(), indexes = new Map();
   let fault;
   const get = (row, key) => key.split('.').reduce((v, k) => v?.[k], row);

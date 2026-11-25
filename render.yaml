@@ -11,14 +11,12 @@ services:
         value: production
       - key: PORTAL_MODE
         value: public
-      - key: MONGODB_URI
+      - key: TURSO_DATABASE_URL
         sync: false
-      - key: MONGODB_USER
+      - key: TURSO_AUTH_TOKEN
         sync: false
-      - key: MONGODB_PASSWORD
-        sync: false
-      - key: MONGODB_DB
-        value: manasah
+      - key: DATABASE_MIGRATION_HOLD
+        value: 'true'
       - key: OWNER_SETUP_TOKEN
         generateValue: true
       - key: CLIENT_ORIGIN

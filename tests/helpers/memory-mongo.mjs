@@ -1,6 +1,7 @@
 // In-memory implementation of the Mongo operations exercised by the service.
 // It permits isolated API/socket/browser tests without production accounts.
 import assert from 'node:assert/strict';
+import { sqliteFixture } from './sqlite-fixture.mjs';
 const get = (item, key) => key.split('.').reduce((value, part) => value?.[part], item);
 function matches(item, filter) {
   return Object.entries(filter).every(([key, value]) => {
@@ -29,6 +30,7 @@ function projection(item, fields = {}) {
   return copy;
 }
 export function memoryMongo(seed = {}) {
+  if (process.env.EMTIDAD_TEST_SQLITE === '1') return sqliteFixture(seed);
   const data = new Map(Object.entries(seed).map(([key, value]) => [key, structuredClone(value)]));
   const collection = name => {
     if (!data.has(name)) data.set(name, []);

@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import express from 'express';
-import { MongoClient } from 'mongodb';
+import { openSqliteStore } from './sqlite-store.js';
 import { DATABASE_MIGRATION_HOLD, migrationUnavailable } from './database-migration-maintenance.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,10 +53,8 @@ function CLIENT_ORIGIN_ALLOWED(origin, callback) {
 const PORT = Number(process.env.PORT || 8787);
 let portalModeOverride;
 const portalMode = () => portalModeOverride || process.env.PORTAL_MODE || 'all';
-const MONGODB_URI = process.env.MONGODB_URI || '';
-const MONGODB_DB = process.env.MONGODB_DB || 'mansah';
-const MONGODB_USER = process.env.MONGODB_USER || '';
-const MONGODB_PASSWORD = process.env.MONGODB_PASSWORD || '';
+const TURSO_DATABASE_URL = process.env.TURSO_DATABASE_URL || '';
+const TURSO_AUTH_TOKEN = process.env.TURSO_AUTH_TOKEN || '';
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || '';
 const OWNER_SETUP_TOKEN = process.env.OWNER_SETUP_TOKEN || 'local-testing-owner-token';
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || GOOGLE_WEB_CLIENT_ID;
@@ -80,8 +78,8 @@ function validChatOrigin(origin, req) {
   } catch { return false; }
 }
 
-if (!MONGODB_URI) {
-  console.warn('MONGODB_URI is not set. Add it to .env before using the backend with real data.');
+if (!TURSO_DATABASE_URL) {
+  console.warn('TURSO_DATABASE_URL is not set. Database access remains unavailable.');
 }
 
 // Own the callback before redirects, JSON parsing, origin checks and portal auth.
@@ -165,13 +163,25 @@ const groupCalls = createGroupCalls({ io, database: () => db, connect, videoIce,
 app.use('/call', (_req, res, next) => { res.setHeader('X-Robots-Tag', 'noindex, nofollow'); res.setHeader('Referrer-Policy', 'no-referrer'); next(); });
 app.use(groupCalls.serve);
 let topupProofBytes;
+let connecting;
 async function connect() {
   if (databaseMigrationHold) fail(503, 'Database migration maintenance is enabled.');
+  if (connecting) return connecting;
   if (db) return db;
-  if (!MONGODB_URI) fail(500, 'MongoDB غير مضبوط على الخادم.');
-  client = new MongoClient(MONGODB_URI, MONGODB_USER ? { auth: { username: MONGODB_USER, password: MONGODB_PASSWORD } } : {});
-  await client.connect();
-  db = client.db(MONGODB_DB);
+  if (!TURSO_DATABASE_URL) fail(503, 'قاعدة البيانات الجديدة غير مضبوطة على الخادم.');
+  connecting = (async () => {
+    const candidate = await openSqliteStore({ url: TURSO_DATABASE_URL, authToken: TURSO_AUTH_TOKEN });
+    client = candidate;
+    const restored = await candidate.execute("SELECT value FROM migration_state WHERE key='restore_status'");
+    if (restored.rows[0]?.value !== 'verified') { candidate.close(); fail(503, 'قاعدة البيانات قيد الاستعادة والتحقق.'); }
+    db = candidate;
+    try { await initializeDatabase(); return db; }
+    catch (error) { db = undefined; candidate.close(); throw error; }
+  })();
+  try { return await connecting; } finally { connecting = undefined; }
+}
+
+async function initializeDatabase() {
   await Promise.all([
     db.collection('users').createIndex({ email: 1 }, { unique: true }),
     db.collection('users').createIndex({ role: 1 }),
@@ -1836,8 +1846,8 @@ export function startPlatformServer({ database, attachmentStore, topupProofStore
   if (topupProofStore) topupProofBytes = topupProofStore;
   return new Promise(resolve => httpServer.listen(port, () => {
     console.log(`Emtidad backend listening on port ${httpServer.address().port}`);
-    connect().then(() => console.log('MongoDB connection warmed.')).catch(error => {
-      console.error('MongoDB warmup failed:', error.message);
+    connect().then(() => console.log('Database connection warmed.')).catch(error => {
+      console.error('Database warmup failed:', error.message);
     });
     resolve({ app, httpServer, io });
   }));

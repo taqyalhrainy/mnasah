@@ -1,10 +1,10 @@
 # امتداد
 
-Arabic tutoring platform with separate `/owner`, `/teachers`, and `/students` portals. React runs in the browser; a Cloudflare Worker enforces account permissions and stores shared data in D1. The public `/video` shortcut redirects into the signed-in portal; rooms are opened from reservations.
+Arabic tutoring platform with separate `/owner`, `/teachers`, and `/students` portals. React runs in the browser; the Render Express backend stores shared data in Turso/libSQL. An alternative Cloudflare Worker backend uses D1. The public `/video` shortcut redirects into the signed-in portal; rooms are opened from reservations.
 
 ## Separate administration deployment
 
-The owner portal is a separate Render web service at `https://emtidad-alelm-owner.onrender.com/owner`. It uses the existing MongoDB accounts and data with host-only administration cookies. It does not require ChatGPT sign-in or use the earlier Sites gateway. The public service runs with `PORTAL_MODE=public`; the owner service runs with `PORTAL_MODE=owner`. Both are free-plan services and deploy from the same `main` branch.
+The owner portal is a separate Render web service at `https://emtidad-alelm-owner.onrender.com/owner`. It shares the restored Turso/libSQL accounts and data with the public service, with host-only administration cookies. It does not require ChatGPT sign-in or use the earlier Sites gateway. The public service runs with `PORTAL_MODE=public`; the owner service runs with `PORTAL_MODE=owner`. Both deploy from the same `main` branch.
 
 `PORTAL_MODE=owner` serves only the administration portal and its API. `PORTAL_MODE=public` rejects administration pages, administration API requests and administration sign-in, including old sessions. Role authorization remains mandatory in both deployments. The default `all` mode preserves existing deployments until the separate service is ready.
 
@@ -42,11 +42,11 @@ Open `http://127.0.0.1:8787/students`, `/teachers`, or `/owner`. Configure a loc
 
 For frontend hot reload, keep `npm run dev:worker` on 8787 and run `npm run dev:client` on 5173.
 
-## Node/MongoDB Backend
+## Node/Turso Backend
 
-The standalone backend is in `server/index.js`. It is written in JavaScript with Node.js, Express, and MongoDB.
+The standalone backend is in `server/index.js`. It uses Node.js, Express, and persistent Turso/libSQL storage. `server/sqlite-store.js` preserves the domain services' document queries using indexed SQLite JSON rows, revision-checked conditional writes, and persistent binary chunks.
 
-Create a local `.env` file from `.dev.vars.example`, set `MONGODB_URI`, `MONGODB_USER`, `MONGODB_PASSWORD`, and `MONGODB_DB`, then run:
+Create a local `.env` file from `.env.example`. Configure `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, restore and verify the database, then explicitly set `DATABASE_MIGRATION_HOLD=false`. Both Render services must use the same database. See [migration and deployment instructions](docs/database-migration.md), then run:
 
 ```sh
 npm run build

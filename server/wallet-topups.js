@@ -8,6 +8,7 @@ import { publicTopup, topupMetadata, verifiedTopupImage } from '../shared/wallet
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 
 export function walletProofBytes(db) {
+  if (db.driver === 'sqlite') return db.fileBytes('wallet_topup_proofs');
   const bucket = new GridFSBucket(db, { bucketName: 'wallet_topup_proofs', chunkSizeBytes: 255 * 1024 });
   return {
     write: (id, name, source) => pipeline(Readable.from(source), bucket.openUploadStreamWithId(id, name)),

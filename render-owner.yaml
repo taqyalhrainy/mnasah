@@ -15,26 +15,18 @@ services:
         value: production
       - key: PORTAL_MODE
         value: owner
-      - key: MONGODB_URI
+      - key: TURSO_DATABASE_URL
         fromService:
           type: web
           name: emtidad-alelm
-          envVarKey: MONGODB_URI
-      - key: MONGODB_USER
+          envVarKey: TURSO_DATABASE_URL
+      - key: TURSO_AUTH_TOKEN
         fromService:
           type: web
           name: emtidad-alelm
-          envVarKey: MONGODB_USER
-      - key: MONGODB_PASSWORD
-        fromService:
-          type: web
-          name: emtidad-alelm
-          envVarKey: MONGODB_PASSWORD
-      - key: MONGODB_DB
-        fromService:
-          type: web
-          name: emtidad-alelm
-          envVarKey: MONGODB_DB
+          envVarKey: TURSO_AUTH_TOKEN
+      - key: DATABASE_MIGRATION_HOLD
+        value: 'true'
       - key: OWNER_SETUP_TOKEN
         fromService:
           type: web

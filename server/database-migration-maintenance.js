@@ -1,6 +1,7 @@
 // Temporary production hold while the owner moves the database to a separate account.
 // Keep enabled until the verified backup has been restored and the destination checked.
-export const DATABASE_MIGRATION_HOLD = true;
+// Remains ON unless explicitly released in each deployment after restoration.
+export const DATABASE_MIGRATION_HOLD = process.env.DATABASE_MIGRATION_HOLD !== 'false';
 export const migrationUnavailable = (res) => res.status(503).set({
   'Cache-Control': 'no-store',
   'Retry-After': '600',

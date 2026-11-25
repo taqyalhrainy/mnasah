@@ -7,6 +7,7 @@ import { verificationFileMeta, verifiedContentType } from '../shared/verificatio
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const uploads = new Map();
 export function verificationBytes(db) {
+  if (db.driver === 'sqlite') return db.fileBytes('verification_media');
   const bucket = new GridFSBucket(db, { bucketName: 'verification_media', chunkSizeBytes: 255 * 1024 });
   return {
     write: (id, name, source) => pipeline(Readable.from(source), bucket.openUploadStreamWithId(id, name)),
