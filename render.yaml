@@ -16,7 +16,7 @@ services:
       - key: TURSO_AUTH_TOKEN
         sync: false
       - key: DATABASE_MIGRATION_HOLD
-        value: 'true'
+        sync: false
       - key: OWNER_SETUP_TOKEN
         generateValue: true
       - key: CLIENT_ORIGIN
