@@ -31,7 +31,7 @@ test('lesson packages choose recurring days before purchase, reserve all lessons
   assert.equal(market.offers.length, 1); assert.equal(market.offers[0].teacher_name, 'الأستاذة رنا');
 
   const selections = weekly_schedule.map(({ weekday }) => ({ weekday, from: '12:00', to: '13:00' }));
-  const purchase = (await json('students', `lesson-packages/${created.package.id}/purchase`, { subject: 'رياضيات', selections })).purchase;
+  const purchase = (await json('students', `lesson-packages/${created.package.id}/purchase`, { subject: 'رياضيات', lesson_topic: 'مراجعة الكسور', selections })).purchase;
   assert.equal(purchase.remaining_lessons, 0);
   assert.equal(purchase.status, 'scheduled');
   assert.equal(purchase.selected_schedule.length, 7);
@@ -42,6 +42,7 @@ test('lesson packages choose recurring days before purchase, reserve all lessons
 
   const packageBookings = (await json('students', 'overview')).bookings.filter(item => item.package_purchase_id === purchase.id);
   assert.equal(packageBookings.length, 4);
+  assert.ok(packageBookings.every(item => item.lesson_topic === 'مراجعة الكسور'));
   const booking = packageBookings[0];
   assert.equal((await json('students', 'wallet')).balance, 4000, 'package booking must not debit the wallet again');
   assert.equal(booking.package_purchase_id, purchase.id); assert.equal(booking.payment_ref, `package:${purchase.id}`);

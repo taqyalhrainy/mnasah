@@ -1008,6 +1008,11 @@ button.day-event { font: inherit; }
 .booking-choice-dialog fieldset { margin: 0; padding: 20px 22px; border: 0; border-bottom: 1px solid var(--line); }
 .booking-choice-dialog legend { padding: 0; font-size: 15px; font-weight: 800; }
 .booking-time-choice select { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); font: inherit; }
+.booking-topic-field { display: grid; gap: 8px; min-width: 0; margin-block: 16px; font-weight: 700; }
+.booking-choice-dialog .booking-topic-field { margin-inline: 22px; }
+.booking-topic-field input { width: 100%; min-width: 0; min-height: 48px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); font: inherit; font-size: 16px; font-weight: 400; }
+.booking-topic-field input::placeholder { color: var(--muted); opacity: 1; }
+.room-card-main .room-lesson-topic { overflow-wrap: anywhere; }
 .lesson-contact { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-soft); }
 .lesson-contact a { color: var(--brand); font-weight: 800; text-decoration: none; }
 .lesson-contact a,.room-contact{display:inline-flex;align-items:center;gap:7px}.room-contact{width:max-content;margin-top:7px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink);background:var(--surface);font-size:12px;font-weight:850;text-decoration:none}.room-contact:hover{border-color:var(--brand);color:var(--brand)}
@@ -1041,6 +1046,7 @@ button.day-event { font: inherit; }
 @media(max-width:720px) {
   .availability-duration-options > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .booking-choice-dialog > header, .booking-choice-dialog > footer, .booking-choice-dialog fieldset { padding: 16px; }
+  .booking-choice-dialog .booking-topic-field { margin-inline: 16px; }
   .booking-choice-dialog > footer { align-items: stretch; flex-direction: column; }
   .booking-choice-dialog > footer .primary-button { width: 100%; }
 }

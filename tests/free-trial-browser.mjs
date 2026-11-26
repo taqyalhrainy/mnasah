@@ -51,10 +51,15 @@ try {
   await dialog.locator('.booking-free-trial input').uncheck();
   assert.match(await dialog.locator('.booking-choice-grid.durations').innerText(), /60/);
   await dialog.locator('.booking-free-trial input').check();
+  await dialog.getByRole('textbox', { name: 'موضوع الحصة (اختياري)' }).fill('المعادلات التربيعية');
   page.once('dialog', modal => modal.accept());
   await dialog.getByRole('button', { name: 'تأكيد الحجز' }).click();
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(walletRequests, 0, 'the free booking must not require wallet balance');
+  await teacherPage.goto(`${base}/teachers?view=rooms`);
+  const lesson = teacherPage.locator('.room-card').filter({ hasText: 'المعادلات التربيعية' });
+  await lesson.getByRole('button', { name: 'التفاصيل' }).click();
+  await teacherPage.getByRole('dialog').getByText('المعادلات التربيعية', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'الرئيسية', exact: true }).first().click();
   await page.locator('.tutor-card').first().waitFor();
   assert.equal(await page.locator('.trial-status').count(), 0, 'all trial badges must disappear after claiming');

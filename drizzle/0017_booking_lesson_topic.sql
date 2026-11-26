@@ -1,0 +1,1 @@
+ALTER TABLE bookings ADD COLUMN lesson_topic TEXT NOT NULL DEFAULT '';

@@ -1362,6 +1362,7 @@ app.all('/api/:portal/*path', async (req, res, next) => {
       const requestedSubject = typeof body.subject === 'string' ? field(body.subject, 100) : '';
       const subjects = (purchase.subjects || []).filter(subject => allowedSubjects.has(subject));
       const subject = requestedSubject && subjects.includes(requestedSubject) ? requestedSubject : subjects.length === 1 ? subjects[0] : '';
+      const lessonTopic = field(body.lesson_topic ?? '', 240, 0);
       if (!subject) fail(400, 'اختر المادة التي تريد حجزها من مواد الباقة.');
       const lessonDuration = Number(purchase.minutes) * 60000;
       const lessonPrice = Math.round(Number(purchase.price) / Number(purchase.lesson_count));
@@ -1395,7 +1396,7 @@ app.all('/api/:portal/*path', async (req, res, next) => {
       try {
         const now = Date.now();
         const slots = starts.map((lessonStart, index) => { const id = crypto.randomUUID(); bookingIds.push(id); return { id: `package:${id}`, teacher_id: purchase.teacher_id, start: lessonStart, available_until: lessonStart + lessonDuration, minutes: Number(purchase.minutes), price: lessonPrice, subject, subjects: [subject], offerings: [{ minutes: Number(purchase.minutes), price: lessonPrice }], status: 'booked', package_purchase_id: purchase.id, package_sequence: index + 1, created: now }; });
-        const bookings = slots.map((slot, index) => ({ id: bookingIds[index], slot_id: slot.id, student_id: user.id, start: slot.start, minutes: Number(purchase.minutes), price: lessonPrice, subject, status: 'confirmed', room: random(), paid: 1, payment_ref: `package:${purchase.id}`, commission_percent: purchase.commission_percent ?? 10, package_purchase_id: purchase.id, package_sequence: index + 1, payout_status: 'held', payout_hold_reason: `package:${purchase.id}`, notes: '', resource: '', created: now }));
+        const bookings = slots.map((slot, index) => ({ id: bookingIds[index], slot_id: slot.id, student_id: user.id, start: slot.start, minutes: Number(purchase.minutes), price: lessonPrice, subject, lesson_topic: lessonTopic, status: 'confirmed', room: random(), paid: 1, payment_ref: `package:${purchase.id}`, commission_percent: purchase.commission_percent ?? 10, package_purchase_id: purchase.id, package_sequence: index + 1, payout_status: 'held', payout_hold_reason: `package:${purchase.id}`, notes: '', resource: '', created: now }));
         await db.collection('slots').insertMany(slots);
         await db.collection('bookings').insertMany(bookings);
       } catch (error) {
@@ -1424,6 +1425,7 @@ app.all('/api/:portal/*path', async (req, res, next) => {
       if (!offerSubjects.length) fail(409, 'مواد هذه الباقة لم تعد متاحة في قائمة الإدارة.');
       const requestedSubject = typeof body.subject === 'string' ? field(body.subject, 100) : '';
       const subject = requestedSubject && offerSubjects.includes(requestedSubject) ? requestedSubject : offerSubjects.length === 1 ? offerSubjects[0] : '';
+      const lessonTopic = field(body.lesson_topic ?? '', 240, 0);
       if (!subject) fail(400, 'اختر المادة التي تريد دراستها ضمن الباقة.');
       const selectedSchedule = selectedPackageSchedule(body, offer);
       const teacher = await db.collection('users').findOne({ id: offer.teacher_id, role: 'teachers', status: 'active' }, { projection: { _id: 0, id: 1, name: 1, phone: 1, verification: 1 } });
@@ -1448,7 +1450,7 @@ app.all('/api/:portal/*path', async (req, res, next) => {
         await db.collection('package_purchases').insertOne(purchase);
         await db.collection('wallet_transactions').insertOne({ id: crypto.randomUUID(), user_id: user.id, type: 'package_purchase', amount: -offer.price, reference: `package-purchase:${purchase.id}`, created: now });
         const slots = starts.map((start, index) => ({ id: `package:${bookingIds[index]}`, teacher_id: offer.teacher_id, start, available_until: start + lessonDuration, minutes: Number(offer.minutes), price: lessonPrice, subject, subjects: [subject], offerings: [{ minutes: Number(offer.minutes), price: lessonPrice }], status: 'booked', package_purchase_id: purchase.id, package_sequence: index + 1, created: now }));
-        const bookings = slots.map((slot, index) => ({ id: bookingIds[index], slot_id: slot.id, student_id: user.id, start: slot.start, minutes: Number(offer.minutes), price: lessonPrice, subject, status: 'confirmed', room: random(), paid: 1, payment_ref: `package:${purchase.id}`, commission_percent: purchase.commission_percent ?? 10, package_purchase_id: purchase.id, package_sequence: index + 1, payout_status: 'held', payout_hold_reason: `package:${purchase.id}`, notes: '', resource: '', created: now }));
+        const bookings = slots.map((slot, index) => ({ id: bookingIds[index], slot_id: slot.id, student_id: user.id, start: slot.start, minutes: Number(offer.minutes), price: lessonPrice, subject, lesson_topic: lessonTopic, status: 'confirmed', room: random(), paid: 1, payment_ref: `package:${purchase.id}`, commission_percent: purchase.commission_percent ?? 10, package_purchase_id: purchase.id, package_sequence: index + 1, payout_status: 'held', payout_hold_reason: `package:${purchase.id}`, notes: '', resource: '', created: now }));
         await db.collection('slots').insertMany(slots);
         await db.collection('bookings').insertMany(bookings);
       } catch (error) {
@@ -1545,6 +1547,7 @@ app.all('/api/:portal/*path', async (req, res, next) => {
       const legacyAllSubjects = !Array.isArray(slot.subjects) && slot.subject === 'كل المواد المختارة';
       const requestedSubject = typeof body.subject === 'string' ? field(body.subject, 100) : '';
       const selectedSubject = requestedSubject && (subjects.includes(requestedSubject) || legacyAllSubjects) ? requestedSubject : subjects.length === 1 && !legacyAllSubjects ? subjects[0] : '';
+      const lessonTopic = field(body.lesson_topic ?? '', 240, 0);
       const isFreeTrial = body.method === 'free_trial';
       if (isFreeTrial && Number(body.minutes) !== FREE_TRIAL_MINUTES) fail(400, 'مدة الحصة المجانية 30 دقيقة فقط.');
       const selectedOffering = isFreeTrial ? { minutes: FREE_TRIAL_MINUTES, price: 0 } : offerings.find(item => item.minutes === Number(body.minutes)) || (offerings.length === 1 ? offerings[0] : null);
@@ -1582,7 +1585,7 @@ app.all('/api/:portal/*path', async (req, res, next) => {
       const bookingPrice = packagePurchase ? Math.round(Number(packagePurchase.price) / Number(packagePurchase.lesson_count)) : selectedOffering.price;
       try {
         const bookingTeacher = await db.collection('users').findOne({ id: slot.teacher_id });
-        await db.collection('bookings').insertOne({ commission_percent: isFreeTrial ? 0 : packagePurchase?.commission_percent ?? teacherCommission(bookingTeacher), is_free_trial: isFreeTrial, id: bookingId, slot_id: id, student_id: user.id, start: hasSelectedStart ? selectedStart : 0, minutes: selectedOffering.minutes, price: bookingPrice, subject: selectedSubject, status: 'confirmed', room: random(), paid: 1, payment_ref: isFreeTrial ? 'free_trial' : packagePurchase ? `package:${packagePurchase.id}` : 'wallet', package_purchase_id: packagePurchase?.id || '', notes: '', resource: '', created: Date.now() });
+        await db.collection('bookings').insertOne({ commission_percent: isFreeTrial ? 0 : packagePurchase?.commission_percent ?? teacherCommission(bookingTeacher), is_free_trial: isFreeTrial, id: bookingId, slot_id: id, student_id: user.id, start: hasSelectedStart ? selectedStart : 0, minutes: selectedOffering.minutes, price: bookingPrice, subject: selectedSubject, lesson_topic: lessonTopic, status: 'confirmed', room: random(), paid: 1, payment_ref: isFreeTrial ? 'free_trial' : packagePurchase ? `package:${packagePurchase.id}` : 'wallet', package_purchase_id: packagePurchase?.id || '', notes: '', resource: '', created: Date.now() });
         if (!packagePurchase && !isFreeTrial) await db.collection('wallet_transactions').insertOne({ id: crypto.randomUUID(), user_id: user.id, type: 'lesson_payment', amount: -selectedOffering.price, reference: `lesson-payment:${bookingId}`, created: Date.now() });
         else if (packagePurchase) {
           const fresh = await db.collection('package_purchases').findOne({ id: packagePurchase.id }, { projection: { _id: 0, remaining_lessons: 1 } });

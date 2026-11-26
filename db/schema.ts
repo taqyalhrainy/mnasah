@@ -37,6 +37,7 @@ export const bookings = sqliteTable('bookings', {
   studentId: text('student_id').notNull().references(() => users.id), status: text('status').notNull(),
   start: integer('start').notNull().default(0), minutes: integer('minutes').notNull().default(0),
   price: integer('price').notNull().default(0), subject: text('subject').notNull().default(''),
+  lessonTopic: text('lesson_topic').notNull().default(''),
   room: text('room').notNull(), paid: integer('paid').notNull().default(0), paymentRef: text('payment_ref').notNull().default(''),
   notes: text('notes').notNull().default(''), resource: text('resource').notNull().default(''), created: integer('created').notNull(),
 });

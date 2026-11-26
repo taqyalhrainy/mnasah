@@ -44,7 +44,15 @@ test('Mongo wallet top-ups require admin approval and bookings debit and refund 
   await json('admin', `wallet-topups/${topup.id}/approve`, {});
   await json('admin', `wallet-topups/${topup.id}/approve`, {}, 409);
   assert.equal((await json('students', 'wallet')).balance, 1500);
-  const booking = await json('students', 'slots/wallet-slot', { subject: 'رياضيات', minutes: 60, method: 'wallet' });
+  const bookingRequest = { subject: 'رياضيات', minutes: 60, method: 'wallet' };
+  await json('students', 'slots/wallet-slot', { ...bookingRequest, lesson_topic: 'x'.repeat(241) }, 400);
+  assert.equal((await json('students', 'wallet')).balance, 1500);
+  const booking = await json('students', 'slots/wallet-slot', { ...bookingRequest, lesson_topic: '  المعادلات التربيعية  ' });
+  for (const portal of ['teachers', 'students']) {
+    const booked = (await json(portal, 'rooms')).bookings.find(row => row.id === booking.id);
+    assert.equal(booked?.lesson_topic, 'المعادلات التربيعية');
+    assert.equal(booked.subject, 'رياضيات');
+  }
   assert.equal((await json('students', 'wallet')).balance, 500);
   await json('students', `bookings/${booking.id}/cancel`, {});
   await json('students', `bookings/${booking.id}/cancel`, {}, 409);

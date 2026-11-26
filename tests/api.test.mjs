@@ -149,7 +149,7 @@ test('authorization and the full reservation lifecycle', async () => {
   const slot = (await call('student', 'students/slots')).slots[0];
   DB.db.prepare('UPDATE slots SET start=?,available_until=? WHERE id=?').run(Date.now() - 300000, Date.now() + 3601000, slot.id);
   assert.ok((await call('student', 'students/slots')).slots.some(row => row.id === slot.id), 'an active availability range must remain visible to students');
-  const reservation = await call('student', `students/slots/${slot.id}`, {});
+  const reservation = await call('student', `students/slots/${slot.id}`, { lesson_topic: '  Quadratic equations  ' });
   DB.db.prepare('UPDATE slots SET start=?,available_until=? WHERE id=?').run(start, start + 3600000, slot.id);
   await call('other', `students/slots/${slot.id}`, {}, 409);
   assert.equal((await call('other', 'students/overview')).bookings.length, 0);
@@ -159,7 +159,9 @@ test('authorization and the full reservation lifecycle', async () => {
   await call('owner', 'admin/reminders', undefined, 404);
   assert.ok(!(await call('student', 'students/overview')).bookings[0].room);
   assert.equal((await call('student', 'students/rooms')).bookings.length, 1);
-  assert.equal((await call('teacher', 'teachers/rooms')).bookings.length, 1);
+  const teacherRooms = (await call('teacher', 'teachers/rooms')).bookings;
+  assert.equal(teacherRooms.length, 1);
+  assert.equal(teacherRooms[0].lesson_topic, 'Quadratic equations');
   await call('other', `students/bookings/${reservation.id}/room`, undefined, 404);
   await call('owner', `admin/bookings/${reservation.id}/room`, undefined, 403);
   const studentRoom = await call('student', `students/bookings/${reservation.id}/room`);
