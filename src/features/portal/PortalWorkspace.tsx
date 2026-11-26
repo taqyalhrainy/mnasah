@@ -185,6 +185,7 @@ export function PortalWorkspace({ portal, user, view, onUser, onView, onRoomLive
   const [packageBookingTopic, setPackageBookingTopic] = useState('');
   const [packageBookingSelections, setPackageBookingSelections] = useState<PackageSelectionMap>({});
   const [room, setRoom] = useState<Room | null>(null);
+  const callShellRef = useRef<HTMLDivElement>(null);
   const handledIncomingLesson = useRef<string | null>(null);
   const [callCompact, setCallCompact] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -340,8 +341,25 @@ export function PortalWorkspace({ portal, user, view, onUser, onView, onRoomLive
     return () => { alive = false; window.clearInterval(timer); };
   }, [room, portal]);
   useEffect(() => {
-    document.documentElement.classList.toggle('call-active', Boolean(room && !callCompact));
-    return () => document.documentElement.classList.remove('call-active');
+    if (!room || callCompact) return;
+    const shell = callShellRef.current;
+    const viewport = window.visualViewport;
+    document.documentElement.classList.add('call-active');
+    const fitCallToViewport = () => {
+      if (!shell || !viewport) return;
+      shell.style.setProperty('--call-viewport-width', `${viewport.width}px`);
+      shell.style.setProperty('--call-viewport-height', `${viewport.height}px`);
+      shell.style.setProperty('--call-viewport-top', `${viewport.offsetTop}px`);
+      shell.style.setProperty('--call-viewport-left', `${viewport.offsetLeft}px`);
+    };
+    fitCallToViewport();
+    viewport?.addEventListener('resize', fitCallToViewport);
+    viewport?.addEventListener('scroll', fitCallToViewport);
+    return () => {
+      document.documentElement.classList.remove('call-active');
+      viewport?.removeEventListener('resize', fitCallToViewport);
+      viewport?.removeEventListener('scroll', fitCallToViewport);
+    };
   }, [room, callCompact]);
   async function act(action: () => Promise<unknown>, message = t("تم حفظ التغييرات.")) {
     setBusy(true); setError(''); setSuccess('');
@@ -657,7 +675,7 @@ export function PortalWorkspace({ portal, user, view, onUser, onView, onRoomLive
   const callNavigation = portal === 'students'
     ? [{ id: 'home', label: t("الرئيسية") }, { id: 'rooms', label: t("الحصص المحجوزة") }, { id: 'messages', label: t("الرسائل") }, { id: 'tutors', label: t("أساتذتي") }, { id: 'wallet', label: t("المحفظة") }, { id: 'profile', label: t("حسابي") }]
     : [{ id: 'home', label: t("الرئيسية") }, { id: 'rooms', label: t("الحصص المحجوزة") }, { id: 'messages', label: t("الرسائل") }, { id: 'available', label: t("المتاحة") }, { id: 'earnings', label: t("المستحقات") }, { id: 'profile', label: t("حسابي") }];
-  const callLayer = room && <div className={callCompact ? 'floating-call-shell' : 'immersive-call-shell'} dir={direction()}><RecoveryBoundary><Suspense fallback={<div className="call-loading" role="status"><div className="wake-spinner" /><p>{t("جارٍ تجهيز الغرفة…")}</p></div>}><VideoRoom
+  const callLayer = room && <div ref={callShellRef} className={callCompact ? 'floating-call-shell' : 'immersive-call-shell'} dir={direction()}><RecoveryBoundary><Suspense fallback={<div className="call-loading" role="status"><div className="wake-spinner" /><p>{t("جارٍ تجهيز الغرفة…")}</p></div>}><VideoRoom
       key={room.id}
       assignedRole={room.role}
       assignedRoom={room.room}
