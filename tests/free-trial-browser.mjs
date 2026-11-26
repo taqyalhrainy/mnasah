@@ -18,7 +18,7 @@ const base = `http://127.0.0.1:${httpServer.address().port}`;
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 await mkdir('DO_NOT_UPLOAD/free-trial-qa', { recursive: true });
 try {
-  const teacher = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const teacher = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['notifications'] });
   await teacher.addCookies([{ name: 'mansah_session_teachers', value: token('free-teacher'), url: base }]);
   const teacherPage = await teacher.newPage();
   await teacherPage.goto(`${base}/teachers?view=profile`);
@@ -28,7 +28,7 @@ try {
   await teacherPage.reload(); await toggle.waitFor(); assert.equal(await toggle.getAttribute('aria-checked'), 'true');
   await teacherPage.screenshot({ path: 'DO_NOT_UPLOAD/free-trial-qa/teacher-mobile.png', fullPage: true });
 
-  const student = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const student = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, permissions: ['notifications'] });
   await student.addCookies([{ name: 'mansah_session_students', value: token('new-student'), url: base }]);
   const page = await student.newPage(), errors = [];
   page.on('pageerror', error => errors.push(error.message));
